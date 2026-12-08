@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import logging
 import os
@@ -11,6 +12,7 @@ from PIL import Image
 from imagehash import average_hash
 from telegram import Message
 from telegram import MessageEntity
+from telegram.error import NetworkError
 
 from repostbot.db.deleted_messages_dao import DeletedMessagesDAO
 from repostbot.db.hash_whitelist_dao import HashWhitelistDAO
@@ -21,6 +23,8 @@ from repostbot.whitelist_status import WhitelistAddStatus
 from utils import RepostBotTelegramParams
 
 logger = logging.getLogger("Repostitory")
+
+PHOTO_DOWNLOAD_ATTEMPTS = 3
 
 YOUTUBE_VIDEO_PATH_PREFIXES = {"embed", "live", "shorts", "v"}
 YOUTUBE_HOST_SUFFIXES = ("youtube.com", "youtube-nocookie.com")
@@ -197,8 +201,7 @@ class Repostitory:
             path = f"{photo.file_id}.jpg"
             start_time = timer()
             logger.info("Getting file...")
-            file = await message.get_bot().get_file(photo)
-            await file.download_to_drive(path)
+            await _download_photo_with_retries(message, photo, path)
             end_time = timer()
             logger.info(f"Done (took {(end_time - start_time):.2f} seconds)")
             with Image.open(path) as f:
@@ -240,3 +243,16 @@ class Repostitory:
 
     def _get_empty_group_file_structure(self) -> GroupSettings:
         return GroupSettings.blank(self.default_toggles)
+
+
+async def _download_photo_with_retries(message: Message, photo, path: str) -> None:
+    for attempt in range(1, PHOTO_DOWNLOAD_ATTEMPTS + 1):
+        try:
+            file = await message.get_bot().get_file(photo)
+            await file.download_to_drive(path)
+            return
+        except NetworkError as error:
+            if attempt == PHOTO_DOWNLOAD_ATTEMPTS:
+                raise
+            logger.warning(f"Photo download attempt {attempt} failed ({error}); retrying")
+            await asyncio.sleep(attempt)

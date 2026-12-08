@@ -36,7 +36,7 @@ class RepostDAO:
             now = datetime.now()
             cursor.executemany(
                 '''
-                 insert into reposts(group_id, user_id, message_id, hash_value, hash_checked_date)
+                 insert or ignore into reposts(group_id, user_id, message_id, hash_value, hash_checked_date)
                  values (?, ?, ?, ?, ?)
                  ''',
                 ((group_id, user_id, message_id, hash_value, now) for hash_value in hashes))
