@@ -6,7 +6,7 @@ from telegram import KeyboardButton
 from telegram import ReplyKeyboardMarkup
 from telegram import ReplyKeyboardRemove
 from telegram import Update
-from telegram.error import Forbidden, BadRequest
+from telegram.error import Forbidden, BadRequest, NetworkError
 from telegram.ext import CallbackContext, Application
 from telegram.ext import CommandHandler
 from telegram.ext import ConversationHandler
@@ -29,6 +29,14 @@ CHECK_FOR_REPOST_FILTERS = NON_PRIVATE_GROUP_FILTER & \
                            ~(filters.FORWARDED & ~filters.SenderChat.CHANNEL)
 
 URL_KEY_LENGTH = 64
+
+
+async def log_error(update: object, context: CallbackContext) -> None:
+    error = context.error
+    if isinstance(error, NetworkError):
+        logger.warning(f"Telegram network error: {error}")
+    else:
+        logger.error("Unhandled error", exc_info=error)
 
 
 async def _userid_reply(update: Update, context: CallbackContext) -> None:
@@ -107,6 +115,7 @@ class RepostBot:
                            callback=_userid_reply,
                            filters=self.config_group_filter & ~NON_PRIVATE_GROUP_FILTER),
         ])
+        self.application.add_error_handler(log_error)
 
     def run(self) -> None:
         logger.info("Bot is running")
